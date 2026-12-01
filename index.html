@@ -258,9 +258,21 @@ body.opened .music{opacity:1;visibility:visible;transform:none}
   .lbl{letter-spacing:.2em;padding-left:.2em}
   .countdown{gap:6px}
 }
+/* "Reduce Motion" (iPhone: Settings > Accessibility > Motion) — keep the page alive but gentle:
+   fades instead of sliding, zooming or blurring; fewer, slower petals that don't tumble. */
 @media (prefers-reduced-motion:reduce){
-  .fx,#burst{display:none}
-  *,*::before,*::after{animation-duration:.01ms!important;animation-iteration-count:1!important;animation-delay:0s!important;transition-duration:.01ms!important;transition-delay:0s!important;scroll-behavior:auto!important}
+  html{scroll-behavior:auto}
+  @keyframes cardIn{from{opacity:0}to{opacity:1}}
+  @keyframes heroIn{from{opacity:0}to{opacity:1}}
+  @keyframes fadeUp{from{opacity:0}to{opacity:1}}
+  @keyframes garlandIn{from{opacity:0}to{opacity:1}}
+  @keyframes tick{from{opacity:.4}to{opacity:1}}
+  .curtain{transition:opacity 1.4s ease}
+  #intro.open .curtain.left,#intro.open .curtain.right{transform:none;opacity:0}
+  #intro.open .intro-card{transform:none;filter:none}
+  .petal{animation-duration:calc(var(--dur) * 1.6)}
+  .petal b{animation:none;transform:rotate(25deg)}
+  .rise{animation-duration:calc(var(--dur) * 1.5)}
 }
 </style>
 </head>
@@ -373,9 +385,9 @@ const small = innerWidth < 600;
 
 /* ───────── Ambient: petals, rising hearts, sparkles ───────── */
 const fx = $('#petals');
-if (!reduceMotion) {
+{
   const petalColours = [['#f4b6b9','#e38d97'],['#f8d3cf','#eaa3a6'],['#f1c6c9','#d9818c'],['#fbe2d8','#efb3a8']];
-  for (let i = 0; i < (small ? 14 : 26); i++) {
+  for (let i = 0; i < (small ? (reduceMotion ? 8 : 14) : (reduceMotion ? 14 : 26)); i++) {
     const p = document.createElement('i'), c = petalColours[i % 4];
     p.className = 'petal';
     p.style.cssText = `--x:${Math.random()*100}%;--dur:${11+Math.random()*12}s;--delay:${-Math.random()*22}s;--s:${7+Math.random()*7}px;--o:${.35+Math.random()*.4};--sw:${2.4+Math.random()*2.4}s;--c1:${c[0]};--c2:${c[1]}`;
@@ -383,7 +395,7 @@ if (!reduceMotion) {
     fx.appendChild(p);
   }
   const heartColours = ['#e7a0a7','#d98b91','#f0b9bd','#cfae6c'];
-  for (let i = 0; i < (small ? 6 : 11); i++) {
+  for (let i = 0; i < (small ? (reduceMotion ? 4 : 6) : (reduceMotion ? 6 : 11)); i++) {
     const h = document.createElement('i');
     h.className = 'hrt rise';
     h.style.cssText = `--x:${4+Math.random()*92}%;--dur:${13+Math.random()*10}s;--delay:${-Math.random()*20}s;--s:${9+Math.random()*12}px;--o:${.25+Math.random()*.35};--dx:${(Math.random()-.5)*90}px;--c:${heartColours[i % 4]}`;
@@ -400,7 +412,6 @@ if (!reduceMotion) {
 /* Little heart bursts where guests tap */
 const burstLayer = $('#burst');
 function burst(x, y, n, spread) {
-  if (reduceMotion) return;
   const colours = ['#d9818c','#e9a3a8','#c9737d','#cfae6c','#f2c2c5'];
   for (let i = 0; i < n && burstLayer.childElementCount < 90; i++) {
     const h = document.createElement('i'), a = Math.random() * Math.PI * 2, d = spread * (.45 + Math.random() * .55);
@@ -524,7 +535,7 @@ const Music = (() => {
   function ensureCtx() {
     const AC = window.AudioContext || window.webkitAudioContext;
     if (!ctx && AC) ctx = new AC();
-    if (ctx && ctx.state === 'suspended') ctx.resume();
+    if (ctx && ctx.state === 'suspended') { const r = ctx.resume(); if (r && r.catch) r.catch(() => {}); }
     return ctx;
   }
   /* With your own music.mp3, start right away if this browser allows sound before a tap.
@@ -561,7 +572,7 @@ const Music = (() => {
   const kick = () => {
     if (navigator.userActivation && !navigator.userActivation.isActive) return;
     firstEvents.forEach(t => document.removeEventListener(t, kick, true));
-    play();
+    try { play(); } catch (err) {}
   };
   firstEvents.forEach(t => document.addEventListener(t, kick, true));
 
@@ -739,7 +750,7 @@ const Synth = (() => {
       if (!ctx) build(c);
       if (running) return;
       running = true;
-      if (ctx.state === 'suspended') ctx.resume();
+      if (ctx.state === 'suspended') { const r = ctx.resume(); if (r && r.catch) r.catch(() => {}); }
       if (!started) { started = true; nextT = ctx.currentTime + .15; }
       master.gain.cancelScheduledValues(ctx.currentTime);
       master.gain.setValueAtTime(Math.max(master.gain.value, .0001), ctx.currentTime);
@@ -823,12 +834,12 @@ if (query.has('test')) {
 /* ───────── Opening the cover ───────── */
 const intro = $('#intro');
 $('#openInvite').addEventListener('click', e => {
-  Music.play();
   const r = e.currentTarget.getBoundingClientRect();
+  try { Music.play(); } catch (err) {}             // music problems must never stop the opening
   burst(r.left + r.width / 2, r.top + r.height / 2, small ? 16 : 22, small ? 120 : 160);
   intro.classList.add('open');
-  setTimeout(() => document.body.classList.add('opened'), reduceMotion ? 0 : 450);
-  setTimeout(() => { intro.classList.add('gone'); document.documentElement.classList.remove('locked'); }, reduceMotion ? 50 : 2000);
+  setTimeout(() => document.body.classList.add('opened'), 450);
+  setTimeout(() => { intro.classList.add('gone'); document.documentElement.classList.remove('locked'); }, 2000);
 }, { once: true });
 
 /* ───────── Reveal sections on scroll ───────── */
